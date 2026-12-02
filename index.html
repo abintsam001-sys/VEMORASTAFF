@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>velmora district</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Outfit:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07050d; --panel:#110c1d; --line:#2b2145; --silver:#d7d9e4; --dim:#8b88a3; --violet:#8b5cf6;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  min-height:100vh; background:var(--bg); color:var(--silver);
+  font:16px/1.5 Outfit,system-ui,sans-serif;
+  background-image:
+    linear-gradient(180deg,transparent 60%,rgba(139,92,246,.18)),
+    repeating-linear-gradient(90deg,transparent 0 79px,rgba(139,92,246,.05) 79px 80px);
+}
+main{max-width:980px;margin:0 auto;padding:40px 20px 80px}
+h1,h2{font-family:"Chakra Petch",sans-serif;margin:0}
+h1{font-size:clamp(2rem,6vw,3.4rem);letter-spacing:.04em;
+  background:linear-gradient(90deg,#fff,var(--silver) 40%,var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--dim);margin:6px 0 32px}
+.grid{display:grid;gap:20px;grid-template-columns:1fr 1fr}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);padding:20px;border-radius:4px;
+  clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px))}
+.card h2{font-size:1.1rem;margin-bottom:14px}
+label{display:block;font-size:.85rem;color:var(--dim);margin:12px 0 4px}
+input,textarea{width:100%;background:#0a0713;border:1px solid var(--line);color:var(--silver);
+  padding:10px 12px;border-radius:3px;font:inherit}
+textarea{min-height:84px;resize:vertical}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.btn{font:700 .95rem "Chakra Petch",sans-serif;letter-spacing:.03em;color:#fff;background:transparent;
+  border:1px solid currentColor;padding:14px 10px;cursor:pointer;border-radius:3px;transition:background .15s,transform .1s}
+.btn:active{transform:scale(.97)}
+.btn[disabled]{opacity:.5;cursor:wait}
+.btn:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
+.preview{border-left:4px solid var(--violet);background:#0a0713;padding:12px 14px;border-radius:0 3px 3px 0;min-height:120px}
+.preview b{display:block;font-family:"Chakra Petch",sans-serif;margin-bottom:4px}
+.preview p{margin:0;white-space:pre-wrap;color:var(--silver)}
+.preview .fld{margin-top:8px}
+.preview .fld span{display:block;font-weight:500;font-size:.85rem;color:var(--dim)}
+.preview img{display:block;max-width:100%;margin-top:10px;border-radius:3px}
+.preview small{color:var(--dim);display:block;margin-top:10px}
+.note{font-size:.82rem;color:var(--dim);margin-top:8px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;
+  background:var(--panel);border:1px solid var(--line);padding:12px 18px;border-radius:3px;transition:.25s;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Staff Console</h1>
+  <p class="sub">Pick a message, fill in the player, and send it to the matching Discord channel.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Player details</h2>
+      <label for="pname">Player name (leave empty for a random name)</label>
+      <input id="pname" placeholder="e.g. Rahul" autocomplete="off">
+      <label for="pid">Discord user ID (optional, pings the player)</label>
+      <input id="pid" placeholder="e.g. 123456789012345678" inputmode="numeric" autocomplete="off">
+      <label for="pnote">Staff note (optional)</label>
+      <textarea id="pnote" placeholder="Reason, next steps, interview time..."></textarea>
+      <div class="btns" id="btns"></div>
+    </section>
+
+    <section class="card">
+      <h2>Message preview</h2>
+      <div class="preview" id="preview"></div>
+      <p class="note">Hover or tap a button to preview its message. The random name shown is only a placeholder; a real one is picked when you click.</p>
+    </section>
+  </div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   SETTINGS  (everything you need to edit is in this block)
+   ===================================================================== */
+const SERVER = "Velmora District";
+
+// Small logo shown top-right on every embed, and the footer for whitelist embeds.
+// Must be a direct image link (https://...). Leave "" to hide.
+const LOGO_URL = "";
+
+// ---- DISCORD WEBHOOKS ------------------------------------------------
+// One webhook per button. Paste the full link between the quotes.
+// Same channel for several buttons? Paste the same link in each.
+// Key names must match the keys in MESSAGES below.
+const WEBHOOKS = {
+  welcome:   "https://discord.com/api/webhooks/1577389672836104232/1ioo_-QoIPPki-gm8t6246_6Svuv4wTgA-TQfU1JWDfhpHOH431Cc8M8sitwxMHbfsGN",   // https://discord.com/api/webhooks/...
+  pending:   "https://discord.com/api/webhooks/1577751877003780138/WbdsP0-UOxwTd2QSv-IIvpAeuaFcM7nqZ3ca_U55G_dEZIhVCT9P4wY7DCqQODEzAQi6",
+  accepted:  "https://discord.com/api/webhooks/1577751470948745256/2cDpJhmfuSfkMHKxQ6sM37kXNe3mbIpTKJa2OusK9Kohi4rv0NJnT4TQ72aeyFykaiG1",
+  denied:    "https://discord.com/api/webhooks/1577751698066251849/aVoys8U6PdbsyyU3VsbS2kGijgc3e6glNvtANEWncxozTZLNsq_poWQcVucONxqshm7D",
+  cityup:    "https://discord.com/api/webhooks/1577752363522068521/GNPZZHTWgeB2dJmdUr8IaBZBQI7_jW1PkjPyi2fLfFSoSJ7inTLMN3vsekgwno30ZKH4",
+  citymaint: "https://discord.com/api/webhooks/1577752609337512016/a5nBmKU-kUutRg_ne2raI07e6RLoqFqsxGLOQfir16kZ97Z0524CABmrXUwCY0afB1bY"
+};
+
+// ---- RANDOM NAMES ----------------------------------------------------
+// Used when the "Player name" box is empty. Add as many as you like.
+const NAMES = [
+  "Aiden Walker","Jason Miller","Dylan Carter","Ethan Brooks","Ryan Cooper","Liam Parker","Noah Bennett",
+  "Lucas Hayes","Mason Reed","Logan Foster","Tyler Morgan","Jack Wilson","Blake Turner","Chase Mitchell",
+  "Ryder Collins","Zane Fletcher","Axel Knight","Damon Cross","Victor Stone","Leon Black",
+  "Arjun Menon","Adithyan Nair","Akhil Varma","Rohan Krishnan","Vishnu Das","Nithin Kumar","Midhun Raj",
+  "Alan Mathew","Kevin Joseph","Joel Thomas","Sreejith Pillai","Abhinav Mohan","Kiran Babu","Rahul Dev",
+  "Shamil Basheer","Afsal Kareem","Nihal Pasha","Rizwan Malik","Yaseen Rahman","Fahad Salim","Junaid Khan",
+  "Shanavas M","Rameez Ahmed","Shibil Noushad","Ameen Faris","Zayan Hameed","Irfan Latheef",
+  "Carlos Rivera","Diego Martinez","Mateo Cruz","Leo Santos","Adrian Vega","Marco Silva","Rafael Torres",
+  "Enzo Romano","Dante Moretti","Nico Alvarez","Gabriel Costa","Thiago Mendes","Felix Navarro",
+  "Oliver Scott","Harry Collins","Arthur Hayes","Edward Brooks","Sebastian Ward","Connor Blake","Nathan Cole",
+  "Harvey Stone","Jaxon Pierce","Hunter Gray","Caleb West","Austin Drake","Tristan Wolfe","Elliot Kane",
+  "Priya Menon","Ananya Nair","Diya Krishnan","Meera Varma","Kavya Pillai","Athira Raj","Devika Mohan",
+  "Fathima Shirin","Hiba Rahman","Aisha Kareem","Nandana Das","Isabella Rossi","Sofia Cruz","Mia Carter",
+  "Chloe Bennett","Emma Wilson","Olivia Hayes","Scarlett Morgan","Zoe Parker","Layla Brooks",
+  "Rahul Menon","Arjun Nair","Vikram Rao","Aditya Sharma","Karthik Iyer","Rohan Das","Sanjay Pillai",
+  "Aman Verma","Nikhil Reddy","Siddharth Roy","Kabir Khan","Imran Sheikh","Faisal Ahmed","Zayd Hussain",
+  "Anil Kumar","Deepak Joshi","Manoj Pillai","Varun Bhat","Harsh Patel","Dev Malhotra","Ishaan Kapoor",
+  "Juan Silva","Carlos Mendez","Mateo Rivera","Diego Alvarez","Luca Romano","Marco Bellini","Alex Carter",
+  "Jake Morrison","Ryan Mitchell","Tyler Brooks","Ethan Walker","Mason Reed","Logan Hayes","Caleb Foster",
+  "Dante Cruz","Leo Santos","Nolan Pierce","Victor Kane","Damon Stone","Axel Black","Cole Ramsey",
+  "Priya Nair","Ananya Das","Meera Iyer","Kavya Menon","Neha Sharma","Sara Khan","Aisha Rahman",
+  "Isabella Rossi","Sofia Marin","Emma Clarke","Olivia Grant","Mia Torres","Chloe Bennett","Zoe Hartley"
+];
+
+// ---- MESSAGES --------------------------------------------------------
+// type: "embed" = Discord embed card, "text" = plain message.
+// kind: "welcome" (citizen card with ID/dates), "whitelist" or "city".
+// randomName: true = picks a random name when the name box is empty.
+// image: big banner at the bottom of the embed (direct https image link, "" for none).
+// To add a new button: copy one entry, give it a new key, and add the same
+// key to WEBHOOKS above.
+const MESSAGES = {
+  welcome: {
+    label:"Welcome", color:0x8b5cf6, type:"embed", kind:"welcome", randomName:true,
+    title:"✨ Welcome to "+SERVER,
+    body:"Your story in the city starts here.",
+    image:"https://media.discordapp.net/attachments/1577399801664897138/1577761870528385184/Picsart_26-12-03_00-31-51-520.jpg?ex=6b11bcbf&is=6b106b3f&hm=32b3e44f65a1f70c0bf6a54403d0484d89b85e5774319e9d7ac52dd5813b5b05&format=webp", footer:"Read the rules before you apply • "+SERVER
+  },
+  pending: {
+    label:"Application Pending", color:0xfbbf24, type:"embed", kind:"whitelist", randomName:true,
+    title:"✨ Whitelist Pending",
+    body:"Your application is pending. Complete the Residency Application on the website to get whitelisted.",
+    image:"https://media.discordapp.net/attachments/1577399801664897138/1577778160664051722/Picsart_26-12-03_01-35-11-856.jpg?ex=6b11cbeb&is=6b107a6b&hm=a97893f478ad440278f38ef6bef240a4237363d072f548e1272c35189731dbe5&format=webp", footer:SERVER+" Whitelist"
+  },
+  accepted: {
+    label:"Application Accepted", color:0x34d399, type:"embed", kind:"whitelist", randomName:true,
+    title:"✨ Whitelist Accepted",
+    body:"Congratulations! Your application has been approved. You are now whitelisted.",
+    image:"https://media.discordapp.net/attachments/1577399801664897138/1577781291632304299/Picsart_26-12-03_01-49-10-191.jpg?ex=6b11ced5&is=6b107d55&hm=bd465efab9d0caf11df54a8f3b9d615f64b6b24664b1a47d07e686f50ecf8aed&format=webp", footer:SERVER+" Whitelist"
+  },
+  denied: {
+    label:"Application Denied", color:0xf43f5e, type:"embed", kind:"whitelist", randomName:true,
+    title:"✨ Whitelist Denied",
+    body:"Your application was not approved this time. You are welcome to read the rules again and re-apply.",
+    image:"https://media.discordapp.net/attachments/1577399801664897138/1577778147577962586/Picsart_26-12-03_01-36-32-423.jpg?ex=6b11cbe8&is=6b107a68&hm=47b3dba751846b971035540baeb23657c9d9cb7cf88cf0eeaa62c01251197974&format=webp", footer:SERVER+" Whitelist"
+  },
+  cityup: {
+    label:"City Up", color:0x34d399, type:"embed", kind:"city", randomName:false,
+    title:"🟢 City Up",
+    body:"The city is back in full operation. All departments are online, public services are running, and everything is functioning as expected. Welcome back to Velmora, citizen!",
+    image:"https://media.discordapp.net/attachments/1577399801664897138/1577769220148699257/file_000000008734821185eafc256a01751e.png?ex=6b11c397&is=6b107217&hm=f414f29c528088e7e81d3784c19a3f7d22437f8f1c6a54b7be337396b2007b10&format=webp&quality=lossless", footer:SERVER+" City Status"
+  },
+  citymaint: {
+    label:"City Maintenance", color:0xf59e0b, type:"embed", kind:"city", randomName:false,
+    title:"🛠️ City Maintenance",
+    body:"The city is currently undergoing scheduled maintenance. All departments and services are temporarily offline while we work to improve your experience. Thank you for your patience, citizen. Velmora will be back soon!",
+    image:"https://media.discordapp.net/attachments/1577399801664897138/1577769234094882908/1796239878036.png?ex=6b11c39a&is=6b10721a&hm=8a1b8e6b78957cc502c9282f31801c321a1ef326ce14b86893c869b6a20463dc&format=webp&quality=lossless", footer:SERVER+" City Status"
+  }
+};
+/* ===================== end of settings ===================== */
+
+const $ = id => document.getElementById(id);
+const hex = n => "#"+n.toString(16).padStart(6,"0");
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const isUrl = u => /^https:\/\/\S+$/.test(u||"");
+
+// Discord IDs contain the account creation time.
+function createdUnix(id){
+  try{ return Math.floor(Number((BigInt(id)>>22n)+1420070400000n)/1000); }catch(e){ return null; }
+}
+
+function build(type, preview){
+  const m = MESSAGES[type];
+  const typed = $("pname").value.trim();
+  const id = $("pid").value.trim().replace(/\D/g,"");
+  const note = $("pnote").value.trim();
+  const name = typed || (m.randomName ? (preview ? "(random name)" : pick(NAMES)) : "");
+  const noteLine = note ? "**Staff note:** "+note : "";
+
+  if(m.type === "text"){
+    const head = id ? "<@"+id+">" : (name ? "**"+name+"**" : "");
+    return {
+      content: [head, m.body, noteLine].filter(Boolean).join("\n"),
+      allowed_mentions: {parse: id ? ["users"] : []}
+    };
+  }
+
+  const lead = id ? "<@"+id+">" : (name ? "**"+name+"**" : "");
+  const embed = {
+    title: m.title,
+    description: [lead, m.body, noteLine].filter(Boolean).join("\n"),
+    color: m.color,
+    footer: {text: m.footer || SERVER},
+    timestamp: new Date().toISOString()
+  };
+  if(isUrl(LOGO_URL)) embed.thumbnail = {url: LOGO_URL};
+  if(isUrl(m.image)) embed.image = {url: m.image};
+
+  if(m.kind === "welcome"){
+    const now = Math.floor(Date.now()/1000);
+    const fields = [
+      {name:"👥 Citizen", value:"#"+(preview ? "" : (1000+Math.floor(Math.random()*9000))), inline:true},
+      {name:"🪪 Name", value: name || "None", inline:true}
+    ];
+    if(id){
+      fields.push({name:"🔑 ID", value:"`"+id+"`", inline:false});
+      const c = createdUnix(id);
+      if(c) fields.push({name:"🎂 Account Created", value:"<t:"+c+":D> • <t:"+c+":R>", inline:false});
+    }
+    fields.push({name:"📅 Joined The Server", value:"<t:"+now+":f> • <t:"+now+":R>", inline:false});
+    embed.fields = fields;
+  }
+  return {
+    content: id ? "<@"+id+">" : "",
+    allowed_mentions: {parse: id ? ["users"] : []},
+    embeds: [embed]
+  };
+}
+
+function showPreview(type){
+  const p = build(type, true), box = $("preview"), m = MESSAGES[type];
+  box.innerHTML = "";
+  box.style.borderLeftColor = hex(m.color);
+  const clean = s => (s||"").replace(/\*\*/g,"").replace(/`/g,"").replace(/<@(\d+)>/g,"@$1").replace(/<t:\d+:[a-zA-Z]>/g,"(date)");
+  if(m.type === "text"){
+    const t = document.createElement("p"); t.textContent = clean(p.content); box.append(t); return;
+  }
+  const e = p.embeds[0];
+  const b = document.createElement("b"); b.textContent = e.title; box.append(b);
+  const t = document.createElement("p"); t.textContent = clean(e.description); box.append(t);
+  (e.fields||[]).forEach(f=>{
+    const d = document.createElement("div"); d.className = "fld";
+    const s = document.createElement("span"); s.textContent = clean(f.name);
+    const v = document.createElement("div"); v.textContent = clean(f.value);
+    d.append(s,v); box.append(d);
+  });
+  if(e.image){ const i = document.createElement("img"); i.src = e.image.url; i.alt = ""; box.append(i); }
+  const s = document.createElement("small"); s.textContent = e.footer.text; box.append(s);
+}
+
+let toastTimer;
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"),3500);
+}
+
+async function send(type, btn){
+  const url = (WEBHOOKS[type]||"").trim();
+  if(!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+/.test(url)){
+    toast("No webhook set for "+MESSAGES[type].label+". Add it in the WEBHOOKS block in the code.");
+    return;
+  }
+  btn.disabled = true;
+  try{
+    const r = await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(build(type,false))});
+    if(r.ok) toast(MESSAGES[type].label+" sent.");
+    else if(r.status===429) toast("Discord is rate limiting. Wait a few seconds and try again.");
+    else toast("Discord rejected it (error "+r.status+"). Check the webhook URL.");
+  }catch(e){
+    toast("Could not reach Discord. Check your connection and try again.");
+  }
+  btn.disabled = false;
+}
+
+// buttons are generated from MESSAGES
+Object.keys(MESSAGES).forEach(type=>{
+  const btn = document.createElement("button");
+  btn.className = "btn"; btn.type = "button";
+  btn.textContent = MESSAGES[type].label;
+  btn.style.color = hex(MESSAGES[type].color);
+  ["mouseenter","focus"].forEach(ev=>btn.addEventListener(ev,()=>showPreview(type)));
+  btn.addEventListener("click",()=>{ showPreview(type); send(type,btn); });
+  $("btns").append(btn);
+});
+["pname","pid","pnote"].forEach(id=>$(id).addEventListener("input",()=>showPreview("welcome")));
+showPreview("welcome");
+</script>
+</body>
+</html>
